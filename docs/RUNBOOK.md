@@ -16,6 +16,23 @@ PYTHONPATH=src python3 -m unittest discover -s tests -p "test_*.py" -v
 pytest -q
 ```
 
+## 2.1 刀片机型替代采购（M8）验收
+
+```bash
+PYTHONPATH=src python3 -m sparemerge --db /tmp/blade.sqlite3 init-db --force \
+  --seed sample_data/blade_substitute_seed.json
+PYTHONPATH=src python3 -m sparemerge --db /tmp/blade.sqlite3 search-blades \
+  --query "收割机刀片 76mm" --model "4LZ-10型" --at "2026-12-04T10:00:00Z"
+# 期望：outcome_code=AGM_PROC_SUBSTITUTE_ORDERABLE；orderable_parts 仅 BLD-76-SUB1；
+#       relaxed_candidates 含 BLD-76-GEN（orderable=false）；withdrawn_excluded 含 BLD-76-WD；
+#       groups 同时存在 4lz-10::BLD76 与 4lz-8::BLD76 且成员不跨机型。
+PYTHONPATH=src python3 -m sparemerge --db /tmp/blade-demo.sqlite3 demo-blades
+# 期望：撤回 CR-SUB-01 后 outcome_code=AGM_PROC_RELAXED_NEEDS_CONFIRMATION，
+#       BLD-76-SUB1 从 candidates/groups 消失并进入 withdrawn_excluded。
+```
+
+HTTP 验收：`GET /api/v1/blades/search?model=4LZ-10型&q=...`、`GET/POST /api/v1/compat-rules`。
+
 ## 3. 容器化启动与重启持久化检查
 
 ```bash

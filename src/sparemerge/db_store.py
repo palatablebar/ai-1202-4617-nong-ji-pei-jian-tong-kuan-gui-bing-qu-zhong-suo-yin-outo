@@ -115,8 +115,25 @@ def _build_agm_schema_statements() -> Tuple[str, ...]:
             agm_updated_at TEXT NOT NULL
         )
         """,
+        """
+        CREATE TABLE IF NOT EXISTS agm_compat_rules (
+            agm_rule_id TEXT PRIMARY KEY,
+            agm_spare_id TEXT NOT NULL DEFAULT '',
+            agm_spare_code TEXT NOT NULL DEFAULT '',
+            agm_machine_model TEXT NOT NULL,
+            agm_relation TEXT NOT NULL DEFAULT 'substitute',
+            agm_status TEXT NOT NULL DEFAULT 'active',
+            agm_record_level TEXT NOT NULL DEFAULT 'complete',
+            agm_confidence REAL NOT NULL DEFAULT 1.0,
+            agm_eff_start TEXT NOT NULL,
+            agm_eff_end TEXT NOT NULL,
+            agm_updated_at TEXT NOT NULL DEFAULT '',
+            agm_note TEXT NOT NULL DEFAULT ''
+        )
+        """,
         "CREATE INDEX IF NOT EXISTS idx_agm_tel_item ON agm_telemetry_feed (spare_id, agm_sampled_at)",
         "CREATE INDEX IF NOT EXISTS idx_agm_rest_item ON agm_restriction_rules (spare_id, agm_is_blocked)",
+        "CREATE INDEX IF NOT EXISTS idx_agm_compat_model ON agm_compat_rules (agm_machine_model, agm_status)",
     )
 
 
@@ -161,6 +178,7 @@ class SupplyDedupLedger:
             "restrictions": "agm_restriction_rules",
             "telemetry_points": "agm_telemetry_feed",
             "receipts": "agm_issued_receipts",
+            "compat_rules": "agm_compat_rules",
         }
         counts: Dict[str, int] = {}
         for label, tbl_name in table_map.items():

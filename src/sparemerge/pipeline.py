@@ -14,6 +14,10 @@ from sparemerge.shingle_matcher.service import AgriSpareRecallService
 from sparemerge.quality_signals.service import AgriSpareTelemetryService
 from sparemerge.canonical_merger.service import AgriSpareRankerService
 from sparemerge.merge_audit.service import AgriSpareAuditService, AgriSpareStaleReceiptError
+from sparemerge.compat_procurement.service import (
+    AgriSpareCompatService,
+    AgriSpareBladeProcurementService,
+)
 
 
 class SpareMergePipeline:
@@ -30,6 +34,17 @@ class SpareMergePipeline:
         self.agm_telemetry = AgriSpareTelemetryService(conn)
         self.agm_ranker = AgriSpareRankerService(conn)
         self.agm_audit = AgriSpareAuditService(conn)
+        self.agm_compat = AgriSpareCompatService(conn)
+        self.agm_blade_procurement = AgriSpareBladeProcurementService(
+            conn,
+            lexicon=self.agm_lexicon,
+            catalog=self.agm_catalog,
+            restriction=self.agm_restriction,
+            recall=self.agm_recall,
+            telemetry=self.agm_telemetry,
+            audit=self.agm_audit,
+            compat=self.agm_compat,
+        )
 
     def read_agm_status(self) -> Dict[str, Any]:
         """汇总数据库模式、表记录数、四维世代与熔断状态。"""
@@ -99,6 +114,13 @@ class SpareMergePipeline:
                 export_receipt_path,
             )
             plan_data = plan.serialize_agm_plan()
+            procurement = self.execute_agm_blade_procurement(
+                query_text=query_text,
+                at=at,
+                model=zone,
+                limit=limit,
+                user_id=user_id,
+            )
             return {
                 "service": "sparemerge",
                 "evaluated_at": at,
@@ -114,7 +136,34 @@ class SpareMergePipeline:
                 "recall": recall_res.serialize_agm_recall(),
                 "telemetry": bundle.serialize_agm_bundle(),
                 "receipt": slip.serialize_agm_receipt(),
+                "procurement": procurement,
             }
+
+    def execute_agm_blade_procurement(
+        self,
+        query_text: str,
+        model: str = "",
+        at: str = "2026-12-02T10:00:00Z",
+        limit: int = 10,
+        user_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """按收割机型号检索刀片并逐料号判定替代件是否可下单（委托 M8 服务）。"""
+        with self.agm_lock:
+            return self.agm_blade_procurement.search_blades(
+                query_text=query_text,
+                model=model,
+                at=at,
+                limit=limit,
+                user_id=user_id,
+            )
+
+    def upsert_agm_compat_rule(self, payload: Dict[str, Any], at: str) -> Dict[str, Any]:
+        with self.agm_lock:
+            return self.agm_compat.upsert_agm_compat_rule(payload, at)
+
+    def list_agm_compat_rules(self) -> List[Dict[str, Any]]:
+        with self.agm_lock:
+            return [r.serialize_agm_compat_rule() for r in self.agm_compat.list_agm_compat_rules()]
 
     def upsert_agm_lexicon_rule(self, payload: Dict[str, Any], at: str) -> Dict[str, Any]:
         with self.agm_lock:

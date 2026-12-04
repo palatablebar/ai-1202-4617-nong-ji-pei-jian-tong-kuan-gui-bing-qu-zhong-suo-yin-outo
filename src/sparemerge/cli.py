@@ -67,6 +67,30 @@ def build_agm_parser() -> argparse.ArgumentParser:
     p_query.add_argument("--history", action="append", default=[], help="多轮会话历史上下文（可多次传入）")
     p_query.add_argument("--export-receipt", default=None, help="原子导出回执 JSON 文件路径")
 
+    p_blade = sub.add_parser(
+        "search-blades",
+        aliases=["blade-search", "search-substitutes", "search-blade"],
+        help="按收割机型号检索刀片并判定替代件是否可下单",
+    )
+    p_blade.add_argument("--query", "-q", default="收割机刀片", help="刀片检索文本（可含料号前缀）")
+    p_blade.add_argument("--model", "--zone", "--machine-model", dest="model", default="", help="目标收割机型号（machine_model 分区）")
+    p_blade.add_argument("--at", default="2026-12-02T10:00:00Z", help="评估时间戳（ISO-8601 UTC）")
+    p_blade.add_argument("--limit", type=int, default=10, help="最大返回分组数")
+    p_blade.add_argument("--user-id", default=None, help="访问授权用户标识")
+
+    sub.add_parser("compat-rules", aliases=["list-compat"], help="列出目录机型适配规则")
+
+    p_compat = sub.add_parser(
+        "upsert-compat",
+        aliases=["set-compat", "upsert-compat-rule"],
+        help="写入或撤回一条目录机型适配规则（JSON 文件）",
+    )
+    p_compat.add_argument("--input", required=True, help="适配规则 JSON 文件路径（单条对象或 {\"rules\": [...]}）")
+    p_compat.add_argument("--at", default="2026-12-04T10:00:00Z", help="操作时间戳")
+
+    p_demo_blade = sub.add_parser("demo-blades", help="一键演示刀片缺货放宽、替代判定、适配撤回与机型隔离")
+    p_demo_blade.add_argument("--seed", default=None, help="刀片场景种子 JSON 路径（默认内置 blade_substitute_seed.json）")
+
     p_dirty = sub.add_parser("demo-dirty", help="演练脏查询退化、零结果轨迹与坏行隔离暂存")
     p_dirty.add_argument("--bundle", default=None, help="脏数据演练包 JSON 路径")
 
@@ -155,6 +179,83 @@ def run_agm_cli(argv: Optional[Sequence[str]] = None) -> int:
                 export_receipt_path=export_path,
             )
             _print_agm_json(out)
+            return 0
+
+        if ns.command in ("search-blades", "blade-search", "search-substitutes", "search-blade"):
+            out = pipe.execute_agm_blade_procurement(
+                query_text=ns.query,
+                model=ns.model,
+                at=ns.at,
+                limit=ns.limit,
+                user_id=ns.user_id,
+            )
+            _print_agm_json(out)
+            return 0
+
+        if ns.command in ("compat-rules", "list-compat"):
+            _print_agm_json({"rules": pipe.list_agm_compat_rules()})
+            return 0
+
+        if ns.command in ("upsert-compat", "set-compat", "upsert-compat-rule"):
+            payload = json.loads(Path(ns.input).read_text(encoding="utf-8"))
+            if isinstance(payload, dict) and isinstance(payload.get("rules"), list):
+                results = [
+                    pipe.upsert_agm_compat_rule(rule, at=str(rule.get("at", ns.at)))
+                    for rule in payload["rules"]
+                    if isinstance(rule, dict)
+                ]
+                _print_agm_json({"results": results, "count": len(results)})
+            elif isinstance(payload, dict):
+                _print_agm_json(pipe.upsert_agm_compat_rule(payload, at=ns.at))
+            else:
+                raise ValueError("AGM_COMPAT_INPUT_MUST_BE_OBJECT")
+            return 0
+
+        if ns.command == "demo-blades":
+            from sparemerge.seed_loader import locate_agm_asset, DEFAULT_AGM_BLADE_SEED_REL
+            seed_path = Path(ns.seed) if ns.seed else locate_agm_asset(DEFAULT_AGM_BLADE_SEED_REL)
+            seed_res = load_agm_baseline_seed(store.connection, seed_path=seed_path, force=True)
+            scenario = json.loads(seed_path.read_text(encoding="utf-8")).get("scenario_queries", {})
+            target = str(scenario.get("target_model", "4LZ-10型"))
+            query = str(scenario.get("query", "收割机刀片 76mm"))
+            at = str(scenario.get("at", "2026-12-04T10:00:00Z"))
+            first = pipe.execute_agm_blade_procurement(query, model=target, at=at, limit=10)
+            withdraw_id = str(scenario.get("withdraw_rule", "CR-SUB-01"))
+            withdraw_res = pipe.upsert_agm_compat_rule(
+                {"rule_id": withdraw_id, "status": "withdrawn", "note": "demo 撤回适配"},
+                at="2026-12-04T11:00:00Z",
+            )
+            second = pipe.execute_agm_blade_procurement(query, model=target, at=at, limit=10)
+            _print_agm_json(
+                {
+                    "seed": seed_res,
+                    "first_query": {
+                        "outcome_code": first["outcome_code"],
+                        "target_model": first["target_machine_model"],
+                        "model_stockout": first["model_stockout"],
+                        "master_part_code": first["master_part_code"],
+                        "orderable_parts": [
+                            {"spare_id": p["spare_id"], "part_code": p["part_code"], "role": p["role"]}
+                            for p in first["orderable_parts"]
+                        ],
+                        "substitutes": [p["part_code"] for p in first["substitutes"]],
+                        "relaxed_candidates": [p["part_code"] for p in first["relaxed_candidates"]],
+                        "withdrawn_excluded": [w["part_code"] for w in first["withdrawn_excluded"]],
+                        "group_keys": [g["group_key"] for g in first["groups"]],
+                    },
+                    "withdraw": withdraw_res,
+                    "after_withdraw": {
+                        "outcome_code": second["outcome_code"],
+                        "orderable_parts": [
+                            {"spare_id": p["spare_id"], "part_code": p["part_code"], "role": p["role"]}
+                            for p in second["orderable_parts"]
+                        ],
+                        "candidate_ids": [p["spare_id"] for p in second["candidates"]],
+                        "withdrawn_excluded": [w["spare_id"] for w in second["withdrawn_excluded"]],
+                        "group_keys": [g["group_key"] for g in second["groups"]],
+                    },
+                }
+            )
             return 0
 
         if ns.command == "demo-dirty":

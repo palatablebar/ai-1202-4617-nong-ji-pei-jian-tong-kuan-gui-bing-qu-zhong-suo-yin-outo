@@ -63,6 +63,12 @@
       "package": "merge_audit",
       "title": "归并索引回执与审计",
       "entry": "receipt/feedback"
+    },
+    {
+      "id": "M8",
+      "package": "compat_procurement",
+      "title": "刀片机型适配替代采购判定",
+      "entry": "blades/search,compat-rules,search-blades,demo-blades"
     }
   ]
 }

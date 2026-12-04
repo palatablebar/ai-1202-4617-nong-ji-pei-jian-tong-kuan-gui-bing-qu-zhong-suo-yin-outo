@@ -19,12 +19,15 @@ class AgriSpareRankedEntry:
     agm_qstart: int = -1
     agm_qend: int = -1
     agm_members: Tuple[str, ...] = field(default_factory=tuple)
+    spare_code: str = ""
 
     def serialize_agm_entry(self) -> Dict[str, Any]:
         agm_out: Dict[str, Any] = {
             "spare_id": self.spare_id,
             "title": self.spare_title,
             "machine_model": self.machine_model,
+            "spec_code": self.spare_code,
+            "master_part_code": self.spare_code,
             "final_score": round(self.agm_score, 6),
             "calibrated_prob": round(self.agm_prob, 6),
             "signal": {

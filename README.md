@@ -17,8 +17,9 @@
 - **M3 `recall_ban_gate`（召回停售批次拦截）**：在聚类与召回前剔除质量通报停售或超期保质配件。
 - **M4 `shingle_matcher`（字符指纹与近似匹配）**：计算字符 shingle Jaccard 相似度并做双路检索与置换不变核验。
 - **M5 `quality_signals`（退换货双时点质检）**：读取双时点合规的不良率读数作为权威主条择优依据。
-- **M6 `canonical_merger`（顺序无关等价类归并）**：使用顺序无关并查集归并同款候选并按确定性规则选定主料号。
+- **M6 `canonical_merger`（顺序无关等价类归并）**：使用顺序无关并查集归并同款候选并按确定性规则选定主料号；同款标记按机型分区隔离，跨机型共用标记不并组。
 - **M7 `merge_audit`（归并索引回执与审计）**：记录主从料号映射与版本指纹，源目录变更后拒用旧索引回执。
+- **M8 `compat_procurement`（刀片机型适配替代采购判定）**：按收割机型号严格/放宽双路召回，读取目录适配规则与库存，逐料号判定可下单主料/获批替代/待确认相近件；料号前缀命中由副路找回；适配撤回料号归并前剔除并实时重判。
 
 ## 快速开始
 
@@ -34,6 +35,32 @@ PYTHONPATH=src python3 -m sparemerge demo-dirty
 # 3. 启动 HTTP 服务（默认端口 18256）
 PYTHONPATH=src python3 -m sparemerge serve --host 0.0.0.0 --port 18256
 ```
+
+## 刀片按机型替代采购（M8 场景）
+
+内置 `sample_data/blade_substitute_seed.json` 构造了完整业务边界：`4LZ-10型` 主料 `BLD-76-M10` 缺货（`stock_qty=0`），同标 `BLD76` 的 `4LZ-8/9/11型` 刀片分属不同机型分组；`BLD-76-SUB1` 有完整适配规则可替代 `4LZ-10型`，`BLD-76-GEN` 适配记录不全仅作待确认候选，`BLD-76-WD` 的适配已撤回。
+
+```bash
+# 用刀片场景种子初始化独立库
+PYTHONPATH=src python3 -m sparemerge --db /tmp/blade.sqlite3 init-db --force \
+  --seed sample_data/blade_substitute_seed.json
+
+# 按机型找刀片并判定哪些替代件可下单（输出 master_part_code / orderable_parts /
+# substitutes / relaxed_candidates / withdrawn_excluded / 机型隔离 groups）
+PYTHONPATH=src python3 -m sparemerge --db /tmp/blade.sqlite3 search-blades \
+  --query "收割机刀片 76mm" --model "4LZ-10型" --at "2026-12-04T10:00:00Z"
+
+# 一键演示：首次判定 → 撤回 CR-SUB-01 → 重判后该料号剔除、无可下单替代
+PYTHONPATH=src python3 -m sparemerge --db /tmp/blade-demo.sqlite3 demo-blades
+
+# HTTP 等价入口
+curl -s "http://127.0.0.1:18256/api/v1/blades/search?q=%E6%94%B6%E5%89%B2%E6%9C%BA%E5%88%80%E7%89%87%2076mm&model=4LZ-10%E5%9E%8B"
+curl -s -X POST http://127.0.0.1:18256/api/v1/compat-rules \
+  -H 'Content-Type: application/json' \
+  -d '{"rule_id":"CR-SUB-01","status":"withdrawn","at":"2026-12-04T11:00:00Z"}'
+```
+
+常规 `search-spares` 与 `POST /api/v1/clusters` 的响应也会内嵌 `procurement` 判定块，且 `canonical_spares[].master_part_code` 直接给出归并选定的权威主料号。
 
 ## 运行测试
 

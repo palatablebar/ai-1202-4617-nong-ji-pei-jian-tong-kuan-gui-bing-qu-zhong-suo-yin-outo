@@ -12,9 +12,11 @@ class AgriSpareRecallHit:
     agm_matched: Tuple[str, ...]
     agm_ch_note: str
     agm_tier: int = 0
+    agm_prefix: str = ""
+    agm_channels: Tuple[str, ...] = field(default_factory=tuple)
 
     def serialize_agm_hit(self) -> Dict[str, Any]:
-        return {
+        agm_out: Dict[str, Any] = {
             "spare_id": self.spare_id,
             "bm25_raw": round(self.agm_bm25, 6),
             "secondary_raw": round(self.agm_sec_raw, 6),
@@ -23,7 +25,11 @@ class AgriSpareRecallHit:
             "matched_terms": list(self.agm_matched),
             "channel_note": self.agm_ch_note,
             "relaxation_tier": self.agm_tier,
+            "channels": list(self.agm_channels),
         }
+        if self.agm_prefix:
+            agm_out["prefix_match"] = self.agm_prefix
+        return agm_out
 
 
 @dataclass(frozen=True)

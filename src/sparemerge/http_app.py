@@ -23,6 +23,13 @@ AGM_ROUTES: Tuple[Dict[str, str], ...] = (
     {"method": "GET", "path": "/api/v1/lexicon", "summary": "列出当前词典规则"},
     {"method": "POST", "path": "/api/v1/lexicon", "summary": "新增或更新词典规则并推进世代"},
     {"method": "GET", "path": "/api/v1/catalog", "summary": "列出在线主目录记录"},
+    {"method": "GET", "path": "/api/v1/blades/search", "summary": "按收割机型号检索刀片并判定替代件可下单性"},
+    {"method": "POST", "path": "/api/v1/blades/search", "summary": "按 JSON 请求体执行刀片型号替代采购判定"},
+    {"method": "GET", "path": "/api/v1/substitutes", "summary": "刀片替代采购判定别名路由（同 /api/v1/blades/search）"},
+    {"method": "POST", "path": "/api/v1/substitutes", "summary": "刀片替代采购判定别名路由（同 /api/v1/blades/search）"},
+    {"method": "GET", "path": "/api/v1/compat-rules", "summary": "列出目录机型适配规则"},
+    {"method": "POST", "path": "/api/v1/compat-rules", "summary": "写入或撤回目录机型适配规则并推进目录世代"},
+    {"method": "GET", "path": "/api/v1/catalog/compat-rules", "summary": "目录适配规则别名路由（同 /api/v1/compat-rules）"},
     {"method": "POST", "path": "/api/v1/catalog/stage", "summary": "暂存目录变更批次并隔离坏行"},
     {"method": "POST", "path": "/api/v1/catalog/publish", "summary": "按乐观锁签发暂存批次"},
     {"method": "POST", "path": "/api/v1/catalog/restore", "summary": "按乐观锁回滚至历史目录世代"},
@@ -34,6 +41,24 @@ AGM_ROUTES: Tuple[Dict[str, str], ...] = (
     {"method": "GET", "path": "/api/v1/receipts/<receipt_id>", "summary": "核验历史回执是否仍与在线世代一致"},
     {"method": "POST", "path": "/api/v1/receipts/<receipt_id>/feedback", "summary": "提交绑定回执的业务反馈（陈旧回执返回 409）"},
 )
+
+
+AGM_ROUTE_ALIASES: Dict[str, str] = {
+    "/api/v1/substitutes": "/api/v1/blades/search",
+    "/api/v1/substitute-search": "/api/v1/blades/search",
+    "/api/v1/blade-search": "/api/v1/blades/search",
+    "/api/v1/blade/search": "/api/v1/blades/search",
+    "/api/v1/compat": "/api/v1/compat-rules",
+    "/api/v1/compat-rule": "/api/v1/compat-rules",
+    "/api/v1/catalog/compat": "/api/v1/compat-rules",
+    "/api/v1/catalog/compat-rule": "/api/v1/compat-rules",
+    "/api/v1/catalog/compat-rules": "/api/v1/compat-rules",
+}
+
+
+def agm_canonical_route(route: str) -> str:
+    """把历史/别名路径归一到本期 M8 正式路由。"""
+    return AGM_ROUTE_ALIASES.get(route, route)
 
 
 class AgriSpareHttpServer(ThreadingHTTPServer):
@@ -88,7 +113,7 @@ class AgriSpareRequestHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         parsed = urllib.parse.urlsplit(self.path)
-        route = parsed.path.rstrip("/") or "/"
+        route = agm_canonical_route(parsed.path.rstrip("/") or "/")
         qs = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
 
         if route == "/healthz":
@@ -128,6 +153,32 @@ class AgriSpareRequestHandler(BaseHTTPRequestHandler):
             self._send_agm_json(
                 HTTPStatus.OK,
                 {"spares": self._pipe.list_agm_catalog_items()},
+            )
+            return
+
+        if route == "/api/v1/blades/search":
+            q_text = qs.get("q", qs.get("query", qs.get("text", ["收割机刀片"])))[0] or "收割机刀片"
+            model = qs.get("model", qs.get("zone", qs.get("machine_model", [""])))[0]
+            at = qs.get("at", ["2026-12-02T10:00:00Z"])[0] or "2026-12-02T10:00:00Z"
+            user_id = qs.get("user_id", [""])[0] or None
+            try:
+                limit = max(1, min(50, int(qs.get("limit", ["10"])[0])))
+            except ValueError:
+                limit = 10
+            result = self._pipe.execute_agm_blade_procurement(
+                query_text=q_text,
+                model=model,
+                at=at,
+                limit=limit,
+                user_id=user_id,
+            )
+            self._send_agm_json(HTTPStatus.OK, result)
+            return
+
+        if route == "/api/v1/compat-rules":
+            self._send_agm_json(
+                HTTPStatus.OK,
+                {"rules": self._pipe.list_agm_compat_rules()},
             )
             return
 
@@ -171,7 +222,7 @@ class AgriSpareRequestHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parsed = urllib.parse.urlsplit(self.path)
-        route = parsed.path.rstrip("/") or "/"
+        route = agm_canonical_route(parsed.path.rstrip("/") or "/")
         try:
             body = self._read_agm_body()
         except ValueError as exc:
@@ -193,6 +244,33 @@ class AgriSpareRequestHandler(BaseHTTPRequestHandler):
                     layer=str(body.get("layer", "")),
                     history=hist_list,
                 )
+                self._send_agm_json(HTTPStatus.OK, res)
+                return
+
+            if route == "/api/v1/blades/search":
+                blade_query = str(body.get("query") or body.get("text") or body.get("q") or "收割机刀片")
+                blade_model = str(body.get("model") or body.get("zone") or body.get("machine_model") or "")
+                res = self._pipe.execute_agm_blade_procurement(
+                    query_text=blade_query,
+                    model=blade_model,
+                    at=at,
+                    limit=max(1, min(50, int(body.get("limit", 10)))),
+                    user_id=str(body["user_id"]) if body.get("user_id") else None,
+                )
+                self._send_agm_json(HTTPStatus.OK, res)
+                return
+
+            if route == "/api/v1/compat-rules":
+                raw_rules = body.get("rules")
+                if isinstance(raw_rules, list):
+                    results = [
+                        self._pipe.upsert_agm_compat_rule(rule, at=str(rule.get("at", at)))
+                        for rule in raw_rules
+                        if isinstance(rule, dict)
+                    ]
+                    self._send_agm_json(HTTPStatus.OK, {"results": results, "count": len(results)})
+                    return
+                res = self._pipe.upsert_agm_compat_rule(body, at=at)
                 self._send_agm_json(HTTPStatus.OK, res)
                 return
 

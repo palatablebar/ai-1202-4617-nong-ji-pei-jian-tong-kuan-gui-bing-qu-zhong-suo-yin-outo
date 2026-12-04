@@ -1,0 +1,197 @@
+{
+  "service": "sparemerge",
+  "domain_label": "收割机型号刀片采购：缺货放宽、替代判定、前缀副路、适配撤回与机型隔离",
+  "seeded_at": "2026-12-01T00:00:00Z",
+  "lexicon": [
+    {
+      "rule_id": "D-BL-01",
+      "source": "收割机刀片",
+      "canonical": "联合收割机双联切割动刀片",
+      "priority": 30,
+      "equiv_group": "agm-blade",
+      "eff_start": "2026-01-01T00:00:00Z",
+      "eff_end": "2027-12-31T00:00:00Z"
+    }
+  ],
+  "items": [
+    {
+      "item_id": "AGM-B1001",
+      "title": "联合收割机双联切割动刀片 76mm 粗齿 4LZ-10原厂主料",
+      "zone": "4LZ-10型",
+      "code": "BLD-76-M10",
+      "tags": [
+        "联合收割机双联切割动刀片",
+        "76mm",
+        "粗齿",
+        "原厂",
+        "4LZ-10"
+      ],
+      "base_metric": 118.0,
+      "base_score": 0.95,
+      "exposure_pos": 1,
+      "is_new": false,
+      "cluster_hint": "BLD76",
+      "stock_qty": 0,
+      "window_start": "2026-01-01T00:00:00Z",
+      "window_end": "2027-12-31T00:00:00Z"
+    },
+    {
+      "item_id": "AGM-B8001",
+      "title": "联合收割机双联切割动刀片 76mm 粗齿 4LZ-8原厂",
+      "zone": "4LZ-8型",
+      "code": "BLD-76-OEM",
+      "tags": [
+        "联合收割机双联切割动刀片",
+        "76mm",
+        "粗齿",
+        "原厂",
+        "4LZ-8"
+      ],
+      "base_metric": 110.0,
+      "base_score": 0.94,
+      "exposure_pos": 1,
+      "is_new": false,
+      "cluster_hint": "BLD76",
+      "stock_qty": 200,
+      "window_start": "2026-01-01T00:00:00Z",
+      "window_end": "2027-12-31T00:00:00Z"
+    },
+    {
+      "item_id": "AGM-B8002",
+      "title": "联合收割机双联切割动刀片 76mm 粗齿 副厂替代甲",
+      "zone": "4LZ-8型",
+      "code": "BLD-76-SUB1",
+      "tags": [
+        "联合收割机双联切割动刀片",
+        "76mm",
+        "粗齿",
+        "通用",
+        "副厂"
+      ],
+      "base_metric": 400.0,
+      "base_score": 0.9,
+      "exposure_pos": 2,
+      "is_new": true,
+      "cluster_hint": "BLD76",
+      "stock_qty": 60,
+      "window_start": "2026-01-01T00:00:00Z",
+      "window_end": "2027-12-31T00:00:00Z"
+    },
+    {
+      "item_id": "AGM-B8003",
+      "title": "联合收割机双联切割动刀片 76mm 粗齿 适配撤回批",
+      "zone": "4LZ-8型",
+      "code": "BLD-76-WD",
+      "tags": [
+        "联合收割机双联切割动刀片",
+        "76mm",
+        "粗齿",
+        "通用"
+      ],
+      "base_metric": 300.0,
+      "base_score": 0.88,
+      "exposure_pos": 3,
+      "is_new": false,
+      "cluster_hint": "BLD76",
+      "stock_qty": 50,
+      "window_start": "2026-01-01T00:00:00Z",
+      "window_end": "2027-12-31T00:00:00Z"
+    },
+    {
+      "item_id": "AGM-B9001",
+      "title": "联合收割机双联切割动刀片 76mm 粗齿 通用相近刀片",
+      "zone": "4LZ-9型",
+      "code": "BLD-76-GEN",
+      "tags": [
+        "联合收割机双联切割动刀片",
+        "76mm",
+        "粗齿",
+        "通用"
+      ],
+      "base_metric": 520.0,
+      "base_score": 0.85,
+      "exposure_pos": 4,
+      "is_new": true,
+      "cluster_hint": "BLD76",
+      "stock_qty": 300,
+      "compat_models": [
+        "4LZ-9型"
+      ],
+      "window_start": "2026-01-01T00:00:00Z",
+      "window_end": "2027-12-31T00:00:00Z"
+    },
+    {
+      "item_id": "AGM-PX01",
+      "title": "联合收割机双联切割动刀片 76mm 粗齿 前缀编码专供",
+      "zone": "4LZ-11型",
+      "code": "BLD-76-PFX",
+      "tags": [
+        "联合收割机双联切割动刀片",
+        "76mm",
+        "粗齿",
+        "专供"
+      ],
+      "base_metric": 260.0,
+      "base_score": 0.87,
+      "exposure_pos": 5,
+      "is_new": false,
+      "cluster_hint": "BLD76",
+      "stock_qty": 80,
+      "window_start": "2026-01-01T00:00:00Z",
+      "window_end": "2027-12-31T00:00:00Z"
+    }
+  ],
+  "compat_rules": [
+    {
+      "rule_id": "CR-SUB-01",
+      "spare_id": "AGM-B8002",
+      "spare_code": "BLD-76-SUB1",
+      "machine_model": "4LZ-10型",
+      "relation": "substitute",
+      "status": "active",
+      "record_level": "complete",
+      "confidence": 0.98,
+      "eff_start": "2026-01-01T00:00:00Z",
+      "eff_end": "2027-12-31T00:00:00Z",
+      "note": "目录适配规则确认 BLD-76-SUB1 可替代 4LZ-10 主料"
+    },
+    {
+      "rule_id": "CR-WD-01",
+      "spare_id": "AGM-B8003",
+      "spare_code": "BLD-76-WD",
+      "machine_model": "4LZ-10型",
+      "relation": "substitute",
+      "status": "withdrawn",
+      "record_level": "complete",
+      "confidence": 0.0,
+      "eff_start": "2026-01-01T00:00:00Z",
+      "eff_end": "2027-12-31T00:00:00Z",
+      "note": "该料号对 4LZ-10 的适配已撤回"
+    }
+  ],
+  "telemetry": [
+    {
+      "item_id": "AGM-B1001",
+      "value": 118.0,
+      "unit": "ppm",
+      "schema_ver": "v2",
+      "sampled_at": "2026-12-01T05:00:00Z",
+      "ingested_at": "2026-12-01T05:03:00Z"
+    },
+    {
+      "item_id": "AGM-B8002",
+      "value": 0.04,
+      "unit": "pct",
+      "schema_ver": "v2",
+      "sampled_at": "2026-12-01T06:00:00Z",
+      "ingested_at": "2026-12-01T06:04:00Z"
+    }
+  ],
+  "scenario_queries": {
+    "target_model": "4LZ-10型",
+    "query": "收割机刀片 76mm",
+    "at": "2026-12-04T10:00:00Z",
+    "withdraw_rule": "CR-SUB-01",
+    "prefix_probe": "BLD76"
+  }
+}

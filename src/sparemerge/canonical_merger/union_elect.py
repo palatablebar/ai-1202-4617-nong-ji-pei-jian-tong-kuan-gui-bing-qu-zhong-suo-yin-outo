@@ -21,6 +21,16 @@ def agm_stable_softmax(agm_logits: Sequence[float], agm_temp: float = 1.0) -> Li
     return [v / agm_dn for v in agm_ex]
 
 
+def agm_item_same_mark(spare_part: AgriSpareCatalogItem) -> str:
+    """读取配件的同款标记（cluster_hint / same_mark / style_mark）。"""
+    agm_meta = spare_part.agm_meta or {}
+    for agm_key in ("cluster_hint", "same_mark", "style_mark", "blade_mark", "mark"):
+        agm_val = agm_meta.get(agm_key, "")
+        if agm_val:
+            return str(agm_val).strip()
+    return ""
+
+
 def agm_cluster_near_duplicates(spare_parts: Sequence[AgriSpareCatalogItem]) -> List[Tuple[str, ...]]:
     agm_par: Dict[str, str] = {it.spare_id: it.spare_id for it in spare_parts}
 
@@ -41,12 +51,15 @@ def agm_cluster_near_duplicates(spare_parts: Sequence[AgriSpareCatalogItem]) -> 
     agm_ord = sorted(spare_parts, key=lambda x: x.spare_id)
     for agm_i in range(len(agm_ord)):
         agm_ia = agm_ord[agm_i]
-        agm_ha = str(agm_ia.agm_meta.get("cluster_hint", ""))
+        agm_ha = agm_item_same_mark(agm_ia)
         for agm_j in range(agm_i + 1, len(agm_ord)):
             agm_ib = agm_ord[agm_j]
-            agm_hb = str(agm_ib.agm_meta.get("cluster_hint", ""))
+            agm_hb = agm_item_same_mark(agm_ib)
             agm_sh = len(set(agm_ia.agm_tags) & set(agm_ib.agm_tags))
-            if (agm_ha and agm_ha == agm_hb) or (agm_ia.machine_model == agm_ib.machine_model and agm_sh >= 3):
+            # TRAP: 同款标记只在同一业务分区（机型）内生效；不同机型即使共用
+            # 同一 cluster_hint/同款标记（如 BLD76）也绝不能归并为同一等价组。
+            agm_same_model = agm_ia.machine_model == agm_ib.machine_model
+            if agm_same_model and ((agm_ha and agm_ha == agm_hb) or agm_sh >= 3):
                 agm_unite(agm_ia.spare_id, agm_ib.spare_id)
 
     agm_grp: Dict[str, List[str]] = {}
@@ -88,6 +101,7 @@ def agm_select_entries(
                 agm_fb_reason=agm_sig.agm_fb_reason,
                 agm_dec_reason="AGM_CANONICAL_MASTER",
                 agm_members=agm_ms,
+                spare_code=spare_part.spare_code,
             )
         )
     return agm_res

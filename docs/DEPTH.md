@@ -16,6 +16,7 @@
 | M5 | 退换货双时点质检 | 读取双时点合规的不良率读数作为权威主条择优依据。 | `src/sparemerge/quality_signals/contracts.py`, `src/sparemerge/quality_signals/return_feed.py`, `src/sparemerge/quality_signals/service.py` | `tests/test_quality_signals.py` |
 | M6 | 顺序无关等价类归并 | 使用顺序无关并查集归并同款候选并按确定性规则选定主料号。 | `src/sparemerge/canonical_merger/contracts.py`, `src/sparemerge/canonical_merger/union_elect.py`, `src/sparemerge/canonical_merger/service.py` | `tests/test_canonical_merger.py` |
 | M7 | 归并索引回执与审计 | 记录主从料号映射与版本指纹，源目录变更后拒用旧索引回执。 | `src/sparemerge/merge_audit/contracts.py`, `src/sparemerge/merge_audit/cluster_proof.py`, `src/sparemerge/merge_audit/service.py` | `tests/test_merge_audit.py` |
+| M8 | 刀片机型适配替代采购判定 | 按收割机型号严格/放宽双路召回，结合适配规则、库存与撤回状态逐料号判定可下单替代件；料号前缀副路找回主路漏命中；跨机型同款标记隔离归并。 | `src/sparemerge/compat_procurement/contracts.py`, `src/sparemerge/compat_procurement/compat_rules.py`, `src/sparemerge/compat_procurement/adjudicate.py`, `src/sparemerge/compat_procurement/service.py` | `tests/test_compat_procurement.py` |
 
 ## 深度陷阱登记表
 
@@ -32,3 +33,8 @@
 | TRAP-50 | 监测实验分组流量配比偏斜（SRM）及异常失败率，超阈值立即触发护栏告警与熔断 | `src/sparemerge/quality_signals/return_feed.py` | `tests/test_quality_signals.py::TestAgriSpareTelemetry::test_srm_guardrail_breach_detection` |
 | TRAP-52 | 相近同款或重复候选项按主标识归并展示，并保留被归并成员列表供核查 | `src/sparemerge/canonical_merger/union_elect.py` | `tests/test_canonical_merger.py::TestAgriSpareRanker::test_dedup_or_ranking_members` |
 | TRAP-54 | 脏查询、空白字符或过期凭据进入请求链时优雅退化并返回清晰可观测状态，不崩溃 | `src/sparemerge/part_tokenizer/service.py` | `tests/test_part_tokenizer.py::TestAgriSpareLexicon::test_dirty_query_graceful_degradation` |
+| TRAP-55 | 不同机型即使共用同款标记（`cluster_hint=BLD76`）也必须按 `machine_model` 隔离等价组，禁止并成一组 | `src/sparemerge/canonical_merger/union_elect.py` | `tests/test_compat_procurement.py::TestAgriSpareModelScopedClustering::test_shared_mark_across_models_stays_separate` |
+| TRAP-56 | 主路 BM25 因 `BLD76` 与 `BLD-76-OEM` 标点/分词差异漏命中时，副路料号前缀归一化匹配必须找回并以 RRF 融合 | `src/sparemerge/shingle_matcher/near_dedup.py` | `tests/test_compat_procurement.py::TestAgriSpareCodePrefixRecall::test_prefix_probe_recovers_codes_that_bm25_misses` |
+| TRAP-57 | 本机型主料缺货（`stock_qty=0`）时严格直配不可下单，放宽路排上适配记录不全的相近刀片，但 `orderable=false/needs_confirmation=true`，只有完整适配+有库存的替代料号可下单 | `src/sparemerge/compat_procurement/adjudicate.py` | `tests/test_compat_procurement.py::TestAgriSpareBladeProcurement::test_stockout_relaxation_and_orderable_substitute_verdict` |
+| TRAP-58 | 适配规则撤回（`status=withdrawn`）后该料号在归并前剔除，不再进入候选/清单/分组成员，仅留撤回审计记录；规则更新递增 catalog 世代且下次检索实时重判 | `src/sparemerge/compat_procurement/service.py`, `src/sparemerge/compat_procurement/adjudicate.py` | `tests/test_compat_procurement.py::TestAgriSpareBladeProcurement::test_withdraw_rule_updates_rejudge_and_removes_part` |
+| TRAP-59 | 严格/放宽召回按层级显式留痕（tier0 机型分区 → tier1 跨机型放宽），scale 缩放不改变 RRF 秩融合顺序 | `src/sparemerge/shingle_matcher/near_dedup.py` | `tests/test_compat_procurement.py::TestAgriSpareCodePrefixRecall::test_explicit_strict_and_relaxed_tiers_trace` |

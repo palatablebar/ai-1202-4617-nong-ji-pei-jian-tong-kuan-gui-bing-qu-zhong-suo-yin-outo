@@ -16,6 +16,7 @@ class AgriSpareRecallService:
         agm_tzone: str = "",
         agm_bscale: float = 1.0,
         agm_sscale: float = 1.0,
+        agm_tier_mode: str = "auto",
     ) -> AgriSpareRecallResult:
         agm_vset = set(agm_vis.agm_visible_ids)
         agm_vitems = [it for it in spare_parts if it.spare_id in agm_vset]
@@ -27,4 +28,5 @@ class AgriSpareRecallService:
             agm_mreason=agm_vis.agm_mask_reason,
             agm_bscale=agm_bscale,
             agm_sscale=agm_sscale,
+            agm_tier_mode=agm_tier_mode,
         )

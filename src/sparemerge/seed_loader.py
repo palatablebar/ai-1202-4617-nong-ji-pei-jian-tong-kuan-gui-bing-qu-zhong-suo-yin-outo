@@ -7,8 +7,22 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from sparemerge.compat_procurement.service import AgriSpareCompatService
+
 DEFAULT_AGM_SEED_REL = Path("sample_data/baseline_seed.json")
 DEFAULT_AGM_DIRTY_REL = Path("sample_data/dirty_scenario.json")
+DEFAULT_AGM_BLADE_SEED_REL = Path("sample_data/blade_substitute_seed.json")
+
+# 种子条目顶层携带的采购/适配字段需要并入 spare_meta_json，供库存与适配判定读取。
+_AGM_PROCUREMENT_META_KEYS = (
+    "cluster_hint", "same_mark", "style_mark", "blade_mark", "mark",
+    "stock_qty", "stock_quantity", "available_qty", "available_quantity",
+    "inventory_qty", "inventory", "on_hand_qty", "on_hand", "stock", "quantity", "qty",
+    "stock_status", "inventory_status", "availability_status", "availability",
+    "compat_models", "compatible_models", "fits_models", "fit_models",
+    "applicable_models", "adapt_models", "fitment_models", "machine_models",
+    "compat", "compat_map", "compatibility", "fitment", "fit_map", "adaptation",
+)
 
 
 def locate_agm_asset(rel_path: Path) -> Path:
@@ -58,6 +72,7 @@ def load_agm_baseline_seed(
                 "agm_telemetry_feed",
                 "agm_issued_receipts",
                 "agm_runtime_state",
+                "agm_compat_rules",
             ):
                 conn.execute(f"DELETE FROM {tbl}")
             for slot in ("lexicon", "catalog", "restriction", "telemetry"):
@@ -84,7 +99,11 @@ def load_agm_baseline_seed(
 
         snapshot_items = []
         for row in payload.get("items", []):
-            extra = dict(row.get("extra_meta", {}))
+            extra = dict(row.get("extra_meta", {})) if isinstance(row.get("extra_meta"), dict) else {}
+            # 顶层的同款标记、库存与机型适配记录并入 meta，供替代采购判定读取。
+            for agm_pk in _AGM_PROCUREMENT_META_KEYS:
+                if agm_pk in row and row[agm_pk] is not None and agm_pk not in extra:
+                    extra[agm_pk] = row[agm_pk]
             tags = list(row.get("tags", []))
             conn.execute(
                 "INSERT OR REPLACE INTO agm_active_spares "
@@ -176,6 +195,16 @@ def load_agm_baseline_seed(
             ("agm_telemetry_schema", "v2", init_at),
         )
 
+        compat_rows: list = []
+        for agm_compat_key in (
+            "compat_rules", "compatibility_rules", "compatibilities", "fitment_rules",
+            "adapt_rules", "model_compat_rules", "substitute_rules", "compat",
+        ):
+            agm_compat_val = payload.get(agm_compat_key)
+            if isinstance(agm_compat_val, list):
+                compat_rows.extend(r for r in agm_compat_val if isinstance(r, dict))
+        compat_count = AgriSpareCompatService(conn).seed_agm_compat_rules(compat_rows, init_at)
+
     return {
         "seeded": True,
         "lexicon_count": len(payload.get("lexicon", [])),
@@ -183,4 +212,5 @@ def load_agm_baseline_seed(
         "restriction_count": len(payload.get("restrictions", [])),
         "telemetry_count": len(payload.get("telemetry", [])),
         "grant_count": len(payload.get("grants", [])),
+        "compat_rule_count": compat_count,
     }
